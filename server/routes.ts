@@ -3123,7 +3123,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         });
       }
       if (score === undefined || totalQuestions === undefined || correctAnswers === undefined) {
-        console.error('Quiz attempt save failed: Missing required fields', {
+        Logger.error(LogCategory.API, 'Quiz attempt save failed: Missing required fields', new Error('Missing required fields'), {
+          userId,
           hasScore: score !== undefined,
           hasTotalQuestions: totalQuestions !== undefined,
           hasCorrectAnswers: correctAnswers !== undefined
@@ -3444,10 +3445,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
         const { validateMCQQuestion, attemptAutoFix } = await import('./utils/question-validator');
         const validation = validateMCQQuestion(question);
         if (!validation.isValid) {
-          console.error('Question validation failed:', {
+          Logger.error(LogCategory.API, 'Question validation failed', new Error('MCQ validation failed'), {
+            userId: req.user?.id,
             questionId,
             errors: validation.errors,
-            question: question.question.substring(0, 100)
+            questionPreview: question.question.substring(0, 100)
           });
           // Try to auto-fix the question
           const fixed = attemptAutoFix(question);
@@ -4565,7 +4567,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
           preferences // Pass user preferences for intelligent scheduling
         );
       } catch (error) {
-        console.error('[STUDY_PLAN_GENERATE_ERROR]', error);
+        Logger.error(LogCategory.API, 'Study plan generation failed', error as Error, {
+          userId: req.user?.id,
+          topic,
+          duration,
+          studyGoal
+        });
         planData = geminiService.createFallbackStudyPlan(
           topic,
           duration,
@@ -4635,7 +4642,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
           req.user?.id
         );
       } catch (error) {
-        console.error('[STUDY_PLAN_GENERATE_ITEMS_ERROR]', error);
+        Logger.error(LogCategory.API, 'Study plan items generation failed', error as Error, {
+          userId: req.user?.id,
+          planId: plan.id,
+          planTitle: plan.title,
+          durationDays
+        });
         planData = geminiService.createFallbackStudyPlan(
           plan.title,
           durationDays,

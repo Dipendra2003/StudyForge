@@ -39,6 +39,7 @@ import {
 } from "@shared/schema";
 import { db } from "./db/index";
 import { eq, and, or, inArray, desc, count } from "drizzle-orm";
+import { Logger, LogCategory } from "./utils/logger";
 
 /**
  * Helper function to safely convert insertId to number
@@ -1152,7 +1153,7 @@ export class DatabaseStorage implements IStorage {
         .limit(1);
       return user;
     } catch (error) {
-      console.error('[DatabaseStorage] Error fetching user by username:', error);
+      Logger.error(LogCategory.DATABASE, 'Error fetching user by username', error, { operation: 'getUserByUsername' });
       throw new Error('Failed to fetch user by username');
     }
   }
@@ -1166,7 +1167,7 @@ export class DatabaseStorage implements IStorage {
         .limit(1);
       return user;
     } catch (error) {
-      console.error('[DatabaseStorage] Error fetching user by email:', error);
+      Logger.error(LogCategory.DATABASE, 'Error fetching user by email', error, { operation: 'getUserByEmail' });
       throw new Error('Failed to fetch user by email');
     }
   }
@@ -1180,7 +1181,7 @@ export class DatabaseStorage implements IStorage {
         .limit(1);
       return user;
     } catch (error) {
-      console.error('[DatabaseStorage] Error fetching user by username or email:', error);
+      Logger.error(LogCategory.DATABASE, 'Error fetching user by username or email', error, { operation: 'getUserByUsernameOrEmail' });
       throw new Error('Failed to fetch user by username or email');
     }
   }
@@ -1196,7 +1197,7 @@ export class DatabaseStorage implements IStorage {
         .limit(1);
       return user;
     } catch (error) {
-      console.error('[DatabaseStorage] Error fetching user by identifier:', error);
+      Logger.error(LogCategory.DATABASE, 'Error fetching user by identifier', error, { operation: 'getUserByIdentifier' });
       throw new Error('Failed to fetch user by identifier');
     }
   }
@@ -1271,7 +1272,7 @@ export class DatabaseStorage implements IStorage {
       
       return user as User;
     } catch (error) {
-      console.error('[DatabaseStorage] Error creating user:', error);
+      Logger.error(LogCategory.DATABASE, 'Error creating user', error, { operation: 'createUser' });
       throw new Error('Failed to create user');
     }
   }
@@ -1290,7 +1291,7 @@ export class DatabaseStorage implements IStorage {
       
       return updatedUser as User | undefined;
     } catch (error) {
-      console.error('[DatabaseStorage] Error updating user:', error);
+      Logger.error(LogCategory.DATABASE, 'Error updating user', error, { operation: 'updateUser' });
       throw new Error('Failed to update user');
     }
   }

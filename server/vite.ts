@@ -6,16 +6,10 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 import { type Server } from "http";
 import { nanoid } from "nanoid";
+import { Logger, LogCategory } from "./utils/logger";
 
 export function log(message: string, source = "express") {
-  const formattedTime = new Date().toLocaleTimeString("en-US", {
-    hour: "numeric",
-    minute: "2-digit",
-    second: "2-digit",
-    hour12: true,
-  });
-
-  console.log(`${formattedTime} [${source}] ${message}`);
+  Logger.info(LogCategory.SYSTEM, message, { source });
 }
 
 export async function setupVite(app: Express, server: Server) {

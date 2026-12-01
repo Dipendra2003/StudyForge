@@ -7,6 +7,7 @@
 import helmet from 'helmet';
 import type { Request, Response, NextFunction } from 'express';
 import { SECURITY_HEADERS } from '../config/security';
+import { Logger, LogCategory } from '../utils/logger';
 
 /**
  * Configure Helmet with security headers
@@ -94,13 +95,34 @@ export function securityLogging(req: Request, res: Response, next: NextFunction)
   
   for (const pattern of suspiciousPatterns) {
     if (pattern.test(url) || pattern.test(body) || pattern.test(query)) {
-      console.warn('[SECURITY] Suspicious request detected:', {
+      const metadata = {
         ip: req.ip || req.socket.remoteAddress,
         method: req.method,
         url: req.url,
         userAgent: req.headers['user-agent'],
         pattern: pattern.toString(),
-      });
+      };
+
+      // In production: redact IP addresses and request details
+      // In development: log full details for debugging
+      const sanitizedMetadata = process.env.NODE_ENV === 'production'
+        ? {
+            httpMethod: metadata.method,
+            pattern: metadata.pattern,
+            // Redact IP address (show only first octet)
+            ipAddress: metadata.ip ? metadata.ip.split('.')[0] + '.x.x.x' : 'unknown',
+            // Redact URL path segments after first level
+            requestUrl: metadata.url ? metadata.url.split('/').slice(0, 2).join('/') + '/...' : undefined,
+          }
+        : {
+            httpMethod: metadata.method,
+            pattern: metadata.pattern,
+            ipAddress: metadata.ip,
+            requestUrl: metadata.url,
+            userAgent: metadata.userAgent,
+          };
+
+      Logger.security('Suspicious request detected', sanitizedMetadata);
       break;
     }
   }

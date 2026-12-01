@@ -19,6 +19,7 @@ import MessageFormatter from "@/components/chat/MessageFormatter";
 import FilePreviewChips from "@/components/chat/FilePreviewChips";
 import AttachmentMenu from "@/components/chat/AttachmentMenu";
 import { useLocation } from "wouter";
+import { sanitizeSvg } from "@/utils/sanitize";
 import {
   Dialog,
   DialogContent,
@@ -991,7 +992,8 @@ export default function Chat() {
                                             if (parent && !parent.querySelector('.pdf-fallback')) {
                                               const fallback = document.createElement('div');
                                               fallback.className = 'pdf-fallback absolute inset-0 flex flex-col items-center justify-center bg-primary/10 text-primary';
-                                              fallback.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-file-text mb-2"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></svg><span class="font-semibold text-xs text-center w-full truncate px-2">PDF Document</span>';
+                                              const svgMarkup = '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-file-text mb-2"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></svg><span class="font-semibold text-xs text-center w-full truncate px-2">PDF Document</span>';
+                                              fallback.innerHTML = sanitizeSvg(svgMarkup);
                                               parent.appendChild(fallback);
                                             }
                                           }

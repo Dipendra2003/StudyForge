@@ -3,6 +3,7 @@ import { shareableQuizService } from "../services/shareable-quiz.service";
 import { requireAuth } from "../middleware/auth.middleware";
 import { handleApiError } from "../middleware/errorHandler";
 import { Logger, LogCategory } from "../utils/logger";
+import { getUserId } from "../middleware/auth-guards";
 
 /**
  * Shareable Quiz Link Routes
@@ -27,9 +28,10 @@ export function registerShareableQuizRoutes(router: Router): void {
    */
   router.post('/api/quiz/share', requireAuth, async (req: Request, res: Response) => {
     try {
-      const userId = req.user?.id;
-      
-      if (!userId) {
+      let userId: number;
+      try {
+        userId = getUserId(req);
+      } catch (error) {
         return res.status(401).json({
           success: false,
           error: {
@@ -134,9 +136,10 @@ export function registerShareableQuizRoutes(router: Router): void {
    */
   router.post('/api/quiz/share/:linkId/complete', requireAuth, async (req: Request, res: Response) => {
     try {
-      const userId = req.user?.id;
-      
-      if (!userId) {
+      let userId: number;
+      try {
+        userId = getUserId(req);
+      } catch (error) {
         return res.status(401).json({
           success: false,
           error: {
@@ -226,9 +229,10 @@ export function registerShareableQuizRoutes(router: Router): void {
    */
   router.delete('/api/quiz/share/:linkId', requireAuth, async (req: Request, res: Response) => {
     try {
-      const userId = req.user?.id;
-      
-      if (!userId) {
+      let userId: number;
+      try {
+        userId = getUserId(req);
+      } catch (error) {
         return res.status(401).json({
           success: false,
           error: {
@@ -272,9 +276,10 @@ export function registerShareableQuizRoutes(router: Router): void {
    */
   router.get('/api/quiz/share', requireAuth, async (req: Request, res: Response) => {
     try {
-      const userId = req.user?.id;
-      
-      if (!userId) {
+      let userId: number;
+      try {
+        userId = getUserId(req);
+      } catch (error) {
         return res.status(401).json({
           success: false,
           error: {

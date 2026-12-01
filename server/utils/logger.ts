@@ -7,6 +7,8 @@
 import fs from 'fs';
 import path from 'path';
 
+const isProduction = process.env.NODE_ENV === 'production';
+
 export enum LogLevel {
   ERROR = 'ERROR',
   WARN = 'WARN',
@@ -81,6 +83,47 @@ function sanitizeContext(context: LogContext): LogContext {
 }
 
 /**
+ * Sanitize metadata for production logging
+ * Removes sensitive fields and truncates long values
+ */
+function sanitizeProductionMeta(meta: LogContext): LogContext {
+  if (!meta || typeof meta !== 'object') {
+    return {};
+  }
+
+  const sanitized: LogContext = {};
+  const sensitiveFields = [
+    'password',
+    'token',
+    'secret',
+    'apiKey',
+    'authorization',
+    'cookie',
+    'session',
+    'env',
+    'config',
+    'filePath',
+    'directory',
+  ];
+
+  for (const [key, value] of Object.entries(meta)) {
+    // Skip sensitive fields
+    if (sensitiveFields.some(field => key.toLowerCase().includes(field.toLowerCase()))) {
+      continue;
+    }
+
+    // Truncate long values to 200 characters
+    if (typeof value === 'string' && value.length > 200) {
+      sanitized[key] = value.substring(0, 200) + '...[truncated]';
+    } else {
+      sanitized[key] = value;
+    }
+  }
+
+  return sanitized;
+}
+
+/**
  * Format log message with timestamp, level, category, and context
  */
 function formatLogMessage(
@@ -90,7 +133,13 @@ function formatLogMessage(
   context?: LogContext
 ): string {
   const timestamp = new Date().toISOString();
-  const sanitizedContext = context ? sanitizeContext(context) : {};
+  let sanitizedContext = context ? sanitizeContext(context) : {};
+  
+  // Apply additional production sanitization
+  if (isProduction) {
+    sanitizedContext = sanitizeProductionMeta(sanitizedContext);
+  }
+  
   const contextStr = Object.keys(sanitizedContext).length > 0 
     ? ` | ${JSON.stringify(sanitizedContext)}` 
     : '';
@@ -133,7 +182,12 @@ function writeToLogFile(logMessage: string, level: LogLevel): void {
  * Output log message to console and file (in production)
  */
 function outputLog(logMessage: string, level: LogLevel): void {
-  // Always log to console
+  // Suppress DEBUG logs in production
+  if (isProduction && level === LogLevel.DEBUG) {
+    return;
+  }
+
+  // Always log to console (except suppressed DEBUG in production)
   switch (level) {
     case LogLevel.ERROR:
       console.error(logMessage);
@@ -142,7 +196,10 @@ function outputLog(logMessage: string, level: LogLevel): void {
       console.warn(logMessage);
       break;
     case LogLevel.DEBUG:
-      // Removed console.log in development to prevent console spam
+      // Log DEBUG only in development
+      if (!isProduction) {
+        console.log(logMessage);
+      }
       break;
     case LogLevel.INFO:
     default:

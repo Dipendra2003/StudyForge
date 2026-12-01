@@ -7,6 +7,7 @@ import { Loader2, FileText, File, Trash2, Eye, Sparkles, Upload, CheckCircle2, C
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
 import { downloadAsTXT, downloadAsPDF, downloadAsDOCX } from "@/utils/downloadUtils";
+import { sanitizeHtml } from "@/utils/sanitize";
 import { BulkGenerateDialog } from "@/components/BulkGenerateDialog";
 import {
   Card,
@@ -428,7 +429,7 @@ export default function DocumentSummarization() {
         // HTML file - client-side processing (strip tags)
         const htmlText = await file.text();
         const tempDiv = document.createElement('div');
-        tempDiv.innerHTML = htmlText;
+        tempDiv.innerHTML = sanitizeHtml(htmlText);
         text = tempDiv.textContent || tempDiv.innerText || '';
       } else {
         // Unsupported file type

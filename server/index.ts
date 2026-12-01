@@ -17,6 +17,7 @@ import { errorHandler } from "./middleware/errorHandler";
 import { validateEnvOrExit, logEnvironmentConfig } from "./config/validateEnv";
 import { securityHeaders, additionalSecurityHeaders, securityLogging } from "./middleware/security.middleware";
 import { setupCronJobs } from "./cron";
+import { Logger, LogCategory } from "./utils/logger";
 
 const app = express();
 app.set("trust proxy", 1); // Trust first proxy (Nginx) for rate limiting and IP tracking
@@ -175,15 +176,23 @@ app.use((req: Request, _res: Response, next: NextFunction) => {
   }
 
   server.listen(listenOpts, () => {
-    console.log('\n');
-    console.log('  🚀 Server ready!');
-    console.log('\n');
-    console.log(`  ➜ Local:   \x1b[36mhttp://localhost:${port}\x1b[0m`);
-    console.log(`  ➜ Network: \x1b[36mhttp://127.0.0.1:${port}\x1b[0m`);
-    console.log('\n');
+    // Log server startup with proper Logger (Requirements: 2.8, 3.7)
+    Logger.info(LogCategory.SYSTEM, 'Server started successfully', {
+      port,
+      environment: app.get("env"),
+      // Don't log URLs in production logs (available in terminal only)
+    });
+
+    // In development, also log to console for visibility
     if (app.get("env") === "development") {
+      console.log('\n');
+      console.log('  🚀 Server ready!');
+      console.log('\n');
+      console.log(`  ➜ Local:   \x1b[36mhttp://localhost:${port}\x1b[0m`);
+      console.log(`  ➜ Network: \x1b[36mhttp://127.0.0.1:${port}\x1b[0m`);
+      console.log('\n');
       console.log('  ✨ Vite HMR enabled');
+      console.log('\n');
     }
-    console.log('\n');
   });
 })();

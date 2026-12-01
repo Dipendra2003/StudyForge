@@ -9,6 +9,7 @@
 
 import type { Request, Response, NextFunction } from 'express';
 import { Logger, LogCategory } from '../utils/logger';
+import { getOptionalUserId } from './auth-guards';
 
 /**
  * Configuration for the rate limiter
@@ -41,7 +42,7 @@ const DEFAULT_CONFIG: RateLimitConfig = {
   maxRequests: 5,
   keyGenerator: (req: Request) => {
     // Extract userId from authenticated request
-    const userId = req.user?.id;
+    const userId = getOptionalUserId(req);
     return userId ? `rate_limit:ai_quiz:${userId}` : null;
   },
 };

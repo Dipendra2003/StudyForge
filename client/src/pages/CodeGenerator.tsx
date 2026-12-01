@@ -7,6 +7,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import DashboardLayout from "@/components/layout/DashboardLayout";
 import MonacoCodeEditor, { DEFAULT_CODE_TEMPLATES } from "@/components/MonacoCodeEditor";
+import { sanitizeHtml } from "@/utils/sanitize";
 
 import {
   Form,
@@ -208,10 +209,12 @@ const MarkdownText = ({ text, className = "" }: { text: string; className?: stri
   html = html.replace(/`(.*?)`/g, '<code class="bg-black/10 dark:bg-white/10 px-1 py-0.5 rounded text-[0.9em] font-mono">$1</code>');
   html = html.replace(/\n/g, '<br />');
 
+  const safeHtml = sanitizeHtml(html);
+
   return (
     <div 
       className={className} 
-      dangerouslySetInnerHTML={{ __html: html }} 
+      dangerouslySetInnerHTML={{ __html: safeHtml }} 
     />
   );
 };

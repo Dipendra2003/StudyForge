@@ -13,6 +13,7 @@ import { ImageLightbox } from '@/components/ui/image-lightbox';
 import { motion, AnimatePresence } from 'framer-motion';
 import { format } from 'date-fns';
 import { useToast } from '@/hooks/use-toast';
+import { sanitizeSvg } from '@/utils/sanitize';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -418,7 +419,8 @@ export default function MediaGallery() {
                                     if (parent && !parent.querySelector('.pdf-fallback')) {
                                       const fallback = document.createElement('div');
                                       fallback.className = 'pdf-fallback absolute inset-0 flex flex-col items-center justify-center bg-primary/10 text-primary';
-                                      fallback.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-file-text mb-4"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></svg><span class="font-semibold px-4 text-center truncate w-full text-sm">PDF Document</span>';
+                                      const svgMarkup = '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-file-text mb-4"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></svg><span class="font-semibold px-4 text-center truncate w-full text-sm">PDF Document</span>';
+                                      fallback.innerHTML = sanitizeSvg(svgMarkup);
                                       parent.appendChild(fallback);
                                     }
                                   }

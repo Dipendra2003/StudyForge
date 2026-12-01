@@ -5,6 +5,8 @@
  * before they are saved to the database or presented to users.
  */
 import type { Question } from '../../shared/quiz-types';
+import { evaluate } from 'mathjs';
+import { Logger, LogCategory } from './logger';
 export interface ValidationResult {
   isValid: boolean;
   errors: string[];
@@ -14,7 +16,7 @@ export interface ValidationResult {
  * Safely evaluate a math expression following BODMAS/PEMDAS rules
  * Returns null if the expression cannot be evaluated
  */
-function evaluateMathExpression(expr: string): number | null {
+export function evaluateMathExpression(expr: string): number | null {
   try {
     // Remove spaces and convert × and ÷ to * and /
     let cleanExpr = expr.replace(/\s/g, '')
@@ -25,15 +27,20 @@ function evaluateMathExpression(expr: string): number | null {
     if (!/^[\d+\-*\/().]+$/.test(cleanExpr)) {
       return null;
     }
-    // Use Function constructor for safe evaluation (better than eval)
-    // This only works with mathematical expressions
-    const result = Function(`'use strict'; return (${cleanExpr})`)();
+    // Use math.js for safe evaluation (no code execution)
+    // This only evaluates mathematical expressions
+    const result = evaluate(cleanExpr);
     if (typeof result === 'number' && !isNaN(result) && isFinite(result)) {
       // Round to 2 decimal places to avoid floating point issues
       return Math.round(result * 100) / 100;
     }
     return null;
   } catch (e) {
+    // Log error for debugging in development
+    Logger.debug(LogCategory.BUSINESS, 'Math expression evaluation failed', {
+      expr,
+      error: e instanceof Error ? e.message : String(e),
+    });
     return null;
   }
 }
