@@ -74,7 +74,7 @@ describe('Auth Validation & Password Policies', () => {
   });
 
   it('should accept strong passwords meeting all criteria', () => {
-    const validation = authService.validatePasswordStrength('StrongPassw0rd!');
+    const validation = authService.validatePasswordStrength('MyS3cur3!Key');
     expect(validation.valid).toBe(true);
     expect(validation.errors.length).toBe(0);
   });
