@@ -31,10 +31,11 @@ import multer from "multer";
 import mammoth from "mammoth";
 import { createRequire } from "module";
 import { jwtService } from "./services/jwt.service";
-import { requireAuth as jwtAuth } from "./middleware/auth.middleware";
+import { requireAuth as jwtAuth, rateLimitAuth } from "./middleware/auth.middleware";
 import { requireRole } from "./middleware/role.middleware";
 import bcrypt from "bcrypt";
 import { EmailService } from "./services/email.service";
+import { authService } from "./services/auth.service";
 import rateLimit from "express-rate-limit";
 import crypto from "crypto";
 import { uploadRateLimiter, profilePictureRateLimiter } from "./middleware/upload-rate-limiter";
@@ -69,10 +70,10 @@ const emailRateLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
 });
-// OTP rate limiter - 10 attempts per 15 minutes per IP
+// OTP rate limiter - 5 attempts per 15 minutes per IP to prevent brute force
 const otpRateLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 10,
+  max: 5,
   message: {
     success: false,
     message: 'Too many OTP attempts. Please try again later.',
@@ -196,23 +197,29 @@ export async function registerRoutes(app: Express): Promise<Server> {
       });
       // Fast single-query check if username or email already exists
       const existingUser = await storage.getUserByUsernameOrEmail(userData.username, userData.email);
+      
       if (existingUser) {
-        if (existingUser.username.toLowerCase() === userData.username.toLowerCase()) {
-          Logger.security('Registration failed - username already exists', {
-            action: 'register',
-            username: userData.username,
-            reason: 'duplicate_username',
-          });
-          return res.status(409).json({ message: "Username already exists" });
-        } else {
-          Logger.security('Registration failed - email already in use', {
-            action: 'register',
-            email: userData.email,
-            reason: 'duplicate_email',
-          });
-          return res.status(409).json({ message: "Email address already in use" });
-        }
+        Logger.security('Registration failed - username or email already exists', {
+          action: 'register',
+          reason: existingUser.username.toLowerCase() === userData.username.toLowerCase() ? 'duplicate_username' : 'duplicate_email',
+        });
+        return res.status(409).json({ message: "Username or email already in use" });
       }
+
+      // Validate password strength before hashing
+      const passwordValidation = authService.validatePasswordStrength(userData.password);
+      if (!passwordValidation.valid) {
+        Logger.security('Registration failed - weak password', {
+          action: 'register',
+          username: userData.username,
+          reason: 'weak_password',
+        });
+        return res.status(400).json({ 
+          message: "Password does not meet security requirements",
+          errors: passwordValidation.errors
+        });
+      }
+
       // Hash password with bcrypt (salt rounds = 10)
       const hashedPassword = await bcrypt.hash(userData.password, 10);
       // Generate verification token and OTP
@@ -277,7 +284,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
   // User login
-  app.post('/api/auth/login', async (req: Request, res: Response) => {
+  app.post('/api/auth/login', rateLimitAuth, async (req: Request, res: Response) => {
     try {
       const { identifier, password } = req.body;
       Logger.auth('Login attempt started', {
@@ -293,23 +300,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       // Fast single-query user lookup by username, @handle, or email
       const user = await storage.getUserByIdentifier(identifier);
-      // Return 401 for invalid credentials (user not found or password mismatch)
-      if (!user) {
-        Logger.security('Login failed - user not found', {
+      
+      // Always perform bcrypt comparison to prevent timing attacks
+      const hash = user?.password || '$2b$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy';
+      const isPasswordValid = await bcrypt.compare(password, hash);
+      
+      if (!user || !isPasswordValid) {
+        Logger.security('Login failed - invalid credentials', {
           action: 'login',
           identifier,
-          reason: 'user_not_found',
-        });
-        return res.status(401).json({ message: "Invalid credentials" });
-      }
-      // Use bcrypt.compare() to validate hashed password
-      const isPasswordValid = await bcrypt.compare(password, user.password);
-      if (!isPasswordValid) {
-        Logger.security('Login failed - invalid password', {
-          action: 'login',
-          userId: user.id,
-          username: user.username,
-          reason: 'invalid_password',
+          reason: user ? 'invalid_password' : 'user_not_found',
         });
         return res.status(401).json({ message: "Invalid credentials" });
       }
@@ -570,14 +570,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
         });
         return res.status(400).json({ message: "Password is required" });
       }
-      // Validate new password meets minimum requirements (8 characters)
-      if (password.length < 8) {
-        Logger.security('Password reset failed - password too short', {
+
+      // Validate password strength
+      const passwordValidation = authService.validatePasswordStrength(password);
+      if (!passwordValidation.valid) {
+        Logger.security('Password reset failed - weak password', {
           action: 'reset_password',
           method,
-          reason: 'password_too_short',
+          reason: 'weak_password',
         });
-        return res.status(400).json({ message: "Password must be at least 8 characters" });
+        return res.status(400).json({ 
+          message: "Password does not meet security requirements",
+          errors: passwordValidation.errors
+        });
       }
       // Query user by reset token OR OTP using storage layer
       let user;
@@ -878,8 +883,22 @@ export async function registerRoutes(app: Express): Promise<Server> {
       return handleApiError(error, res);
     }
   });
-  // Refresh token endpoint (optional - middleware handles this automatically)
-  app.post('/api/auth/refresh', async (req: Request, res: Response) => {
+
+  // Rate limiter for token refresh endpoint
+  const refreshRateLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000, // 15 minutes
+    max: 20,
+    message: {
+      success: false,
+      message: 'Too many refresh attempts. Please try again later.',
+      code: 'REFRESH_RATE_LIMIT_EXCEEDED',
+    },
+    standardHeaders: true,
+    legacyHeaders: false,
+  });
+
+  // Refresh token endpoint
+  app.post('/api/auth/refresh', refreshRateLimiter, async (req: Request, res: Response) => {
     try {
       const refreshToken = req.cookies?.refreshToken;
       if (!refreshToken) {
@@ -920,6 +939,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const ipAddress = (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() 
         || req.socket.remoteAddress;
       const userAgent = req.headers['user-agent'];
+      
+      // Revoke old refresh token before generating new one
+      await jwtService.revokeRefreshToken(refreshToken);
+      
       // Generate new token pair
       const newTokenPair = await jwtService.generateTokenPair(
         {
@@ -932,8 +955,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
         ipAddress,
         userAgent
       );
-      // Revoke old refresh token
-      await jwtService.revokeRefreshToken(refreshToken);
       // Set new cookies
       res.cookie('accessToken', newTokenPair.accessToken, {
         httpOnly: true,

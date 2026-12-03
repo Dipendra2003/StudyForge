@@ -61,11 +61,10 @@ export class AuthService {
   }
 
   /**
-   * Generate a 6-digit OTP
+   * Generate an 8-digit OTP for better security against brute force
    */
   generateOTP(): string {
-    // Generate cryptographically secure random 6-digit number
-    const otp = crypto.randomInt(100000, 999999).toString();
+    const otp = crypto.randomInt(10000000, 99999999).toString();
     return otp;
   }
 
@@ -94,7 +93,7 @@ export class AuthService {
   }
 
   /**
-   * Validate password strength
+   * Validate password strength with enhanced common password detection
    */
   validatePasswordStrength(password: string): { valid: boolean; errors: string[] } {
     const errors: string[] = [];
@@ -123,14 +122,21 @@ export class AuthService {
       errors.push('Password must contain at least one special character');
     }
 
-    // Check for common weak passwords
+    // Check for common weak passwords (case-insensitive)
+    const lowerPassword = password.toLowerCase();
     const commonPasswords = [
-      'password', 'password123', '12345678', 'qwerty', 'abc123',
-      'password1', '123456789', 'letmein', 'welcome', 'admin'
+      'password', '12345678', 'qwerty', 'abc123',
+      'letmein', 'welcome', 'admin', 'login',
+      'passw0rd', 'p@ssword', 'p@ssw0rd', 'password1',
+      'password123', '123456789', 'iloveyou', 'princess',
+      'monkey', 'dragon', 'master', 'sunshine'
     ];
 
-    if (commonPasswords.includes(password.toLowerCase())) {
-      errors.push('Password is too common. Please choose a stronger password');
+    for (const common of commonPasswords) {
+      if (lowerPassword.includes(common)) {
+        errors.push('Password contains common patterns. Please choose a stronger password');
+        break;
+      }
     }
 
     return {

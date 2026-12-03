@@ -1230,7 +1230,8 @@ export default function Chat() {
                 <Textarea
                   ref={textareaRef}
                   value={input}
-                  disabled={isSubmitting}
+                  // Keep input enabled so user can type next message
+                  // disabled={isSubmitting}
                   onChange={(e) => setInput(e.target.value)}
                   onKeyDown={handleKeyDown}
                   onPaste={handlePaste}

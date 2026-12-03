@@ -433,4 +433,38 @@ router.post('/:id/reset-recovery-questions', async (req: Request, res: Response)
   }
 });
 
+/**
+ * POST /api/admin/users/verify-all
+ * Mark all unverified users as verified
+ */
+router.post('/verify-all', async (req: Request, res: Response): Promise<void> => {
+  try {
+    Logger.info(LogCategory.ADMIN, 'Verify all users request', {
+      adminId: req.user!.id,
+      adminUsername: req.user!.username,
+    });
+
+    const result = await adminUserService.markAllUsersVerified(
+      req.user!.id,
+      req.user!.username
+    );
+
+    res.json({
+      success: true,
+      message: `Successfully marked ${result.count} user(s) as verified`,
+      data: {
+        count: result.count,
+        clearedTokens: result.clearedTokens,
+      },
+    });
+  } catch (error) {
+    Logger.error(LogCategory.ADMIN, 'Failed to verify all users', error as Error);
+    res.status(500).json({
+      success: false,
+      message: error instanceof Error ? error.message : 'Failed to verify users',
+      code: 'VERIFY_ALL_ERROR',
+    });
+  }
+});
+
 export default router;

@@ -203,7 +203,7 @@ export default function VerifyEmail() {
           </div>
           <CardTitle className="text-2xl font-bold text-center">Verify your email</CardTitle>
           <CardDescription className="text-center">
-            Enter the 6-digit code sent to your email
+            Enter the 8-digit code sent to your email
           </CardDescription>
         </CardHeader>
         <form onSubmit={handleSubmit}>
@@ -219,13 +219,13 @@ export default function VerifyEmail() {
               <Input
                 id="otp"
                 type="text"
-                placeholder="Enter 6-digit code"
+                placeholder="Enter 8-digit code"
                 value={otp}
-                onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 8))}
                 required
                 disabled={isLoading}
-                maxLength={6}
-                pattern="\d{6}"
+                maxLength={8}
+                pattern="\d{8}"
                 className="text-center text-2xl tracking-widest"
               />
               <p className="text-xs text-muted-foreground text-center">
@@ -250,7 +250,7 @@ export default function VerifyEmail() {
             <Button
               type="submit"
               className="w-full"
-              disabled={isLoading || otp.length !== 6}
+              disabled={isLoading || otp.length !== 8}
             >
               {isLoading ? (
                 <>

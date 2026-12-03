@@ -688,6 +688,64 @@ class AdminUserService {
     });
     Logger.info(LogCategory.ADMIN, `Reset security recovery questions for user ${userId}`);
   }
+
+  /**
+   * Mark all unverified users as verified
+   */
+  async markAllUsersVerified(adminId: number, adminUsername: string): Promise<{ count: number; clearedTokens: boolean }> {
+    try {
+      // Count unverified users
+      const unverifiedResult = await db
+        .select({ count: sql<number>`cast(count(*) as integer)` })
+        .from(users)
+        .where(eq(users.emailVerified, false));
+      
+      const unverifiedCount = Number(unverifiedResult[0]?.count || 0);
+      
+      if (unverifiedCount === 0) {
+        Logger.info(LogCategory.ADMIN, 'No unverified users to update', { adminId });
+        return { count: 0, clearedTokens: false };
+      }
+      
+      // Update all unverified users - mark as verified and clear verification tokens
+      await db
+        .update(users)
+        .set({
+          emailVerified: true,
+          verificationToken: null,
+          verificationOtp: null,
+          verificationTokenExpiry: null,
+        })
+        .where(eq(users.emailVerified, false));
+      
+      // Log admin action
+      await auditLogService.logAdminAction({
+        adminId,
+        action: 'bulk_verify_users',
+        targetType: 'system',
+        targetId: 0,
+        details: {
+          adminId,
+          adminUsername,
+          targetType: 'system' as const,
+          targetId: 0,
+          usersVerified: unverifiedCount,
+          reason: 'Bulk verification when REQUIRE_EMAIL_VERIFICATION is disabled',
+        },
+      });
+      
+      Logger.info(LogCategory.ADMIN, 'Bulk user verification completed', {
+        adminId,
+        adminUsername,
+        count: unverifiedCount,
+      });
+      
+      return { count: unverifiedCount, clearedTokens: true };
+    } catch (error) {
+      Logger.error(LogCategory.ADMIN, 'Failed to mark all users as verified', error as Error);
+      throw error;
+    }
+  }
 }
 
 // Export singleton instance

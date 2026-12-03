@@ -2,11 +2,18 @@ import nodemailer, { Transporter } from 'nodemailer';
 import { db } from '../db';
 import { emailLogs } from '@shared/schema';
 import { and, eq, gte } from 'drizzle-orm';
+import { Logger, LogCategory } from '../utils/logger';
 import {
   getVerificationEmailTemplate,
   getPasswordResetEmailTemplate,
   getPasswordChangedEmailTemplate,
   getContactNotificationTemplate,
+  getStudyReminderEmailTemplate,
+  getEmailChangeVerificationTemplate,
+  getEmailChangedNotificationTemplate,
+  getSuspiciousActivityAlertTemplate,
+  getAdminDirectReplyTemplate,
+  getBroadcastAnnouncementTemplate,
 } from './email-templates';
 /**
  * EmailService handles all email sending operations with anti-spam safeguards
@@ -126,9 +133,13 @@ export class EmailService {
       // If we found any recent emails, it's a duplicate
       const isDuplicate = recentEmails.length > 0;
       if (isDuplicate) {
-        console.log(
-          `[EmailService] Idempotency check: Duplicate email detected for user ${userId}, type ${emailType}. ` +
-          `Last sent at ${recentEmails[0].sentAt}. Preventing duplicate send.`
+        Logger.debug(LogCategory.SYSTEM,
+          'Duplicate email detected - preventing resend',
+          {
+            userId,
+            emailType,
+            lastSentAt: recentEmails[0].sentAt,
+          }
         );
       }
       return isDuplicate;
@@ -178,20 +189,19 @@ export class EmailService {
         errorMessage: errorMessage || null,
         sentAt: new Date(),
       });
-      console.log(
-        `[EmailService] Email log recorded: type=${emailType}, recipient=${recipient}, status=${status}`
-      );
+      Logger.debug(LogCategory.SYSTEM, 'Email log recorded', {
+        emailType,
+        recipient,
+        status,
+      });
     } catch (error) {
-      // Log the error but don't throw - we don't want logging failures to break email sending
-
-      console.error('[EmailService] Email details:', {
+      Logger.error(LogCategory.SYSTEM, 'Failed to record email log', {
         userId,
         emailType,
         recipient,
         subject,
         status,
-        errorMessage,
-      });
+      } as any);
     }
   }
   /**
@@ -283,56 +293,22 @@ export class EmailService {
     email: string,
     username: string,
     planTitle: string,
-    taskCount: number
+    taskCount: number,
+    tasks: string[] = []
   ): Promise<void> {
     const emailType = 'study_reminder';
     if (!this.isReady()) {
       const errorMessage = this.getConfigurationErrorMessage();
       await this.recordEmailSent(userId, emailType, email, 'Study Reminder', 'failed', errorMessage);
-      return; // Return silently for cron jobs
+      return;
     }
-    const subject = `Study Reminder: ${taskCount} tasks due today in ${planTitle}`;
-    const html = `
-      <!DOCTYPE html>
-      <html>
-      <head>
-        <style>
-          body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; }
-          .container { max-width: 600px; margin: 0 auto; padding: 20px; }
-          .header { background: #4F46E5; color: white; padding: 20px; text-align: center; }
-          .content { background: #f9f9f9; padding: 30px; }
-          .btn { display: inline-block; background: #4F46E5; color: white; text-decoration: none; padding: 10px 20px; border-radius: 5px; margin-top: 20px; }
-          .footer { text-align: center; padding: 20px; color: #666; font-size: 12px; }
-        </style>
-      </head>
-      <body>
-        <div class="container">
-          <div class="header">
-            <h1>Study Reminder</h1>
-          </div>
-          <div class="content">
-            <p>Hello ${username},</p>
-            <p>You have <strong>${taskCount}</strong> study tasks due today for your study plan <strong>${planTitle}</strong>.</p>
-            <p>Stay on track and complete your tasks to earn more XP!</p>
-            <div style="text-align: center;">
-              <a href="${process.env.APP_URL || 'http://localhost:5000'}/study-planner" class="btn">View Study Planner</a>
-            </div>
-          </div>
-          <div class="footer">
-            <p>This is an automated message from StudyForge.</p>
-          </div>
-        </div>
-      </body>
-      </html>
-    `;
-    const text = `
-Hello ${username},
-You have ${taskCount} study tasks due today for your study plan ${planTitle}.
-Stay on track and complete your tasks to earn more XP!
-View your study planner: ${process.env.APP_URL || 'http://localhost:5000'}/study-planner
-    `;
+    
+    const appUrl = process.env.APP_URL || 'http://localhost:5000';
+    const subject = `Study Reminder: ${taskCount} ${taskCount === 1 ? 'task' : 'tasks'} due today`;
+    const template = getStudyReminderEmailTemplate(username, planTitle, taskCount, tasks, appUrl);
+    
     try {
-      await this.sendEmail(email, subject, html, text);
+      await this.sendEmail(email, subject, template.html, template.text);
       await this.recordEmailSent(userId, emailType, email, subject, 'sent');
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Unknown error';
@@ -654,59 +630,18 @@ This is an automated message from StudyForge.
   public async sendEmailChangeVerification(
     newEmail: string,
     token: string,
-    otp: string
+    otp: string,
+    username?: string
   ): Promise<void> {
     const emailType = 'email_change_verification';
     const subject = 'Verify Your New Email Address - StudyForge';
+    
     const appUrl = process.env.APP_URL || 'http://localhost:5000';
     const verificationLink = `${appUrl}/verify-email-change?token=${token}`;
-    const html = `
-      <!DOCTYPE html>
-      <html>
-      <head>
-        <style>
-          body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; }
-          .container { max-width: 600px; margin: 0 auto; padding: 20px; }
-          .header { background: #4F46E5; color: white; padding: 20px; text-align: center; }
-          .content { background: #f9f9f9; padding: 30px; }
-          .otp-box { background: #fff; border: 2px solid #4F46E5; padding: 15px; margin: 20px 0; text-align: center; font-size: 32px; font-weight: bold; letter-spacing: 8px; }
-          .button { display: inline-block; background: #4F46E5; color: white; padding: 12px 30px; text-decoration: none; border-radius: 5px; margin: 20px 0; }
-          .footer { text-align: center; padding: 20px; color: #666; font-size: 12px; }
-        </style>
-      </head>
-      <body>
-        <div class="container">
-          <div class="header">
-            <h1>Verify Your New Email</h1>
-          </div>
-          <div class="content">
-            <p>You requested to change your email address. Please verify this new email address to complete the change.</p>
-            <p>Your verification code is:</p>
-            <div class="otp-box">${otp}</div>
-            <p style="text-align: center;">Or click the button below:</p>
-            <p style="text-align: center;">
-              <a href="${verificationLink}" class="button">Verify Email Address</a>
-            </p>
-            <p><strong>This code will expire in 24 hours.</strong></p>
-            <p>If you did not request this change, please ignore this email or contact support if you're concerned about your account security.</p>
-          </div>
-          <div class="footer">
-            <p>This is an automated message from StudyForge. Please do not reply to this email.</p>
-          </div>
-        </div>
-      </body>
-      </html>
-    `;
-    const text = `
-Verify Your New Email Address
-You requested to change your email address. Please verify this new email address to complete the change.
-Your verification code is: ${otp}
-Or visit: ${verificationLink}
-This code will expire in 24 hours.
-If you did not request this change, please ignore this email or contact support if you're concerned about your account security.
-    `;
+    const template = getEmailChangeVerificationTemplate(username, newEmail, verificationLink, otp, appUrl);
+    
     try {
-      await this.sendEmail(newEmail, subject, html, text);
+      await this.sendEmail(newEmail, subject, template.html, template.text);
       await this.recordEmailSent(null, emailType, newEmail, subject, 'sent');
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Unknown error';
@@ -723,56 +658,16 @@ If you did not request this change, please ignore this email or contact support 
   ): Promise<void> {
     const emailType = 'email_changed_notification';
     const subject = 'Your Email Address Has Been Changed - StudyForge';
-    const html = `
-      <!DOCTYPE html>
-      <html>
-      <head>
-        <style>
-          body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; }
-          .container { max-width: 600px; margin: 0 auto; padding: 20px; }
-          .header { background: #4F46E5; color: white; padding: 20px; text-align: center; }
-          .content { background: #f9f9f9; padding: 30px; }
-          .warning { background: #FEF3C7; border-left: 4px solid #F59E0B; padding: 15px; margin: 20px 0; }
-          .footer { text-align: center; padding: 20px; color: #666; font-size: 12px; }
-        </style>
-      </head>
-      <body>
-        <div class="container">
-          <div class="header">
-            <h1>Email Address Changed</h1>
-          </div>
-          <div class="content">
-            <p>Hello ${username},</p>
-            <p>This is to confirm that your email address has been successfully changed.</p>
-            <div class="warning">
-              <strong>⚠️ Security Notice:</strong>
-              <p>If you did not make this change, your account may have been compromised. Please contact support immediately.</p>
-            </div>
-            <p>Your account is now associated with a new email address. All future communications will be sent to your new email.</p>
-          </div>
-          <div class="footer">
-            <p>This is an automated message from StudyForge. Please do not reply to this email.</p>
-          </div>
-        </div>
-      </body>
-      </html>
-    `;
-    const text = `
-Email Address Changed
-Hello ${username},
-This is to confirm that your email address has been successfully changed.
-⚠️ Security Notice:
-If you did not make this change, your account may have been compromised. Please contact support immediately.
-Your account is now associated with a new email address. All future communications will be sent to your new email.
-This is an automated message from StudyForge.
-    `;
+    
+    const appUrl = process.env.APP_URL || 'http://localhost:5000';
+    const template = getEmailChangedNotificationTemplate(oldEmail, username, appUrl);
+    
     try {
-      await this.sendEmail(oldEmail, subject, html, text);
+      await this.sendEmail(oldEmail, subject, template.html, template.text);
       await this.recordEmailSent(null, emailType, oldEmail, subject, 'sent');
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Unknown error';
       await this.recordEmailSent(null, emailType, oldEmail, subject, 'failed', errorMessage);
-      // Don't throw - this is a notification email
     }
   }
   /**
@@ -785,95 +680,32 @@ This is an automated message from StudyForge.
   ): Promise<void> {
     const emailType = 'security_alert';
     const subject = '🔒 Security Alert - Unusual Activity Detected - StudyForge';
-    const alertsHtml = alerts.map(alert => `
-      <div style="background: ${alert.severity === 'high' ? '#FEE2E2' : alert.severity === 'medium' ? '#FEF3C7' : '#E0E7FF'}; 
-                  border-left: 4px solid ${alert.severity === 'high' ? '#DC2626' : alert.severity === 'medium' ? '#F59E0B' : '#6366F1'}; 
-                  padding: 15px; margin: 10px 0;">
-        <strong>${alert.severity.toUpperCase()} Priority:</strong> ${alert.description}
-      </div>
-    `).join('');
-    const alertsText = alerts.map(alert => 
-      `${alert.severity.toUpperCase()} Priority: ${alert.description}`
-    ).join('\n');
-    const html = `
-      <!DOCTYPE html>
-      <html>
-      <head>
-        <style>
-          body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; }
-          .container { max-width: 600px; margin: 0 auto; padding: 20px; }
-          .header { background: #DC2626; color: white; padding: 20px; text-align: center; }
-          .content { background: #f9f9f9; padding: 30px; }
-          .footer { text-align: center; padding: 20px; color: #666; font-size: 12px; }
-        </style>
-      </head>
-      <body>
-        <div class="container">
-          <div class="header">
-            <h1>🔒 Security Alert</h1>
-          </div>
-          <div class="content">
-            <p>Hello ${username},</p>
-            <p>We've detected unusual activity on your account:</p>
-            ${alertsHtml}
-            <p><strong>What should you do?</strong></p>
-            <ul>
-              <li>Review your recent account activity</li>
-              <li>Change your password if you suspect unauthorized access</li>
-              <li>Enable two-factor authentication for added security</li>
-              <li>Contact support if you need assistance</li>
-            </ul>
-            <p>If this activity was you, you can safely ignore this message.</p>
-          </div>
-          <div class="footer">
-            <p>This is an automated security alert from StudyForge. Please do not reply to this email.</p>
-          </div>
-        </div>
-      </body>
-      </html>
-    `;
-    const text = `
-🔒 Security Alert - Unusual Activity Detected
-Hello ${username},
-We've detected unusual activity on your account:
-${alertsText}
-What should you do?
-- Review your recent account activity
-- Change your password if you suspect unauthorized access
-- Enable two-factor authentication for added security
-- Contact support if you need assistance
-If this activity was you, you can safely ignore this message.
-This is an automated security alert from StudyForge.
-    `;
+    
+    const appUrl = process.env.APP_URL || 'http://localhost:5000';
+    const template = getSuspiciousActivityAlertTemplate(username, alerts, appUrl);
+    
     try {
-      await this.sendEmail(email, subject, html, text);
+      await this.sendEmail(email, subject, template.html, template.text);
       await this.recordEmailSent(null, emailType, email, subject, 'sent');
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Unknown error';
       await this.recordEmailSent(null, emailType, email, subject, 'failed', errorMessage);
-      // Don't throw - this is a notification email
     }
   }
 
   public async sendAdminDirectReply(
     email: string,
     subject: string,
-    content: string
+    content: string,
+    userName: string = 'User',
+    adminName: string = 'StudyForge Support',
+    originalSubject?: string
   ): Promise<void> {
-    const html = `
-      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; color: #333;">
-        <div style="background: #4F46E5; color: white; padding: 20px; text-align: center; border-radius: 8px 8px 0 0;">
-          <h2>StudyForge Support Reply</h2>
-        </div>
-        <div style="background: #f9f9f9; padding: 30px; border: 1px solid #eee; border-radius: 0 0 8px 8px;">
-          <p style="white-space: pre-wrap; line-height: 1.6;">${content}</p>
-          <hr style="margin: 20px 0; border: none; border-top: 1px solid #eee;" />
-          <p style="font-size: 12px; color: #666;">Thank you for getting in touch with us. If you have any further questions, simply reply to this ticket.</p>
-        </div>
-      </div>
-    `;
+    const appUrl = process.env.APP_URL || 'http://localhost:5000';
+    const template = getAdminDirectReplyTemplate(userName, adminName, content, originalSubject, appUrl);
+    
     try {
-      await this.sendEmail(email, subject, html, content);
+      await this.sendEmail(email, subject, template.html, template.text);
       await this.recordEmailSent(null, 'admin_direct_reply', email, subject, 'sent');
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Unknown error';
@@ -886,20 +718,11 @@ This is an automated security alert from StudyForge.
     subject: string,
     content: string
   ): Promise<void> {
-    const html = `
-      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; color: #333;">
-        <div style="background: #6366f1; color: white; padding: 20px; text-align: center; border-radius: 8px 8px 0 0;">
-          <h2>StudyForge Community Announcement</h2>
-        </div>
-        <div style="background: #ffffff; padding: 30px; border: 1px solid #e2e8f0; border-radius: 0 0 8px 8px;">
-          <div style="white-space: pre-wrap; line-height: 1.7; color: #334155;">${content}</div>
-          <hr style="margin: 30px 0 20px; border: none; border-top: 1px solid #e2e8f0;" />
-          <p style="font-size: 12px; color: #94a3b8; text-align: center;">You received this announcement as a valued student of StudyForge.</p>
-        </div>
-      </div>
-    `;
+    const appUrl = process.env.APP_URL || 'http://localhost:5000';
+    const template = getBroadcastAnnouncementTemplate(subject, content, appUrl);
+    
     try {
-      await this.sendEmail(email, subject, html, content);
+      await this.sendEmail(email, subject, template.html, template.text);
       await this.recordEmailSent(null, 'broadcast_announcement', email, subject, 'sent');
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Unknown error';

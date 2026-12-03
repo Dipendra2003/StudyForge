@@ -44,13 +44,14 @@ export class JWTService {
       throw new Error('JWT_SECRET must be configured');
     }
 
-    if (this.JWT_SECRET.length < 32) {
+    // HS256 requires at least 256 bits (64 hex chars) for security
+    if (this.JWT_SECRET.length < 64) {
       Logger.error(
         LogCategory.SECURITY,
         'JWT_SECRET too short',
-        new Error('JWT_SECRET must be at least 32 characters')
+        new Error('JWT_SECRET must be at least 64 characters (256 bits) long')
       );
-      throw new Error('JWT_SECRET must be at least 32 characters long');
+      throw new Error('JWT_SECRET must be at least 64 characters (256 bits) long');
     }
 
     Logger.debug(LogCategory.SECURITY, 'JWT Service initialized');

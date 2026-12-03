@@ -79,8 +79,6 @@ export const SECURITY_HEADERS = {
       defaultSrc: ["'self'"],
       scriptSrc: [
         "'self'",
-        "'unsafe-inline'",
-        "'unsafe-eval'",
         "blob:",
         "https://unpkg.com",
         "https://cdn.jsdelivr.net",
@@ -88,7 +86,7 @@ export const SECURITY_HEADERS = {
       ],
       styleSrc: [
         "'self'",
-        "'unsafe-inline'",
+        "'unsafe-inline'", // Required for inline styles in components
         "https://fonts.googleapis.com",
         "https://cdnjs.cloudflare.com",
         "https://unpkg.com",

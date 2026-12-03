@@ -76,25 +76,8 @@ export async function requireAuth(
       return;
     }
 
-    // Cache authenticated user briefly to prevent DB overwhelming on burst requests (like dashboard loading)
-    // Cache for 5 seconds locally
-    const cacheKey = `auth_user_${payload.userId}`;
-    let user;
-    
-    // Simple fast memory cache for auth
-    const globalAny = global as any;
-    if (!globalAny.authCache) globalAny.authCache = new Map();
-    const cachedEntry = globalAny.authCache.get(cacheKey);
-    
-    if (cachedEntry && cachedEntry.expiresAt > Date.now()) {
-      user = cachedEntry.user;
-    } else {
-      // Get user from database to ensure they still exist and are active
-      user = await storage.getUser(payload.userId);
-      if (user) {
-        globalAny.authCache.set(cacheKey, { user, expiresAt: Date.now() + 5000 });
-      }
-    }
+    // Get user from database to ensure they still exist and are active
+    const user = await storage.getUser(payload.userId);
 
     if (!user) {
       Logger.security('Authentication failed - user not found', {
@@ -364,12 +347,12 @@ export const rateLimitRegistration = rateLimit({
 
 /**
  * Rate limiting for email verification endpoints
- * 10 requests per 15 minutes per IP to prevent abuse
+ * 5 attempts per 15 minutes per IP to prevent OTP brute force
  * Requirements: 2.6, 8.5
  */
 export const rateLimitVerification = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 10, // 10 requests per window
+  max: 5,
   message: {
     success: false,
     message: 'Too many verification attempts. Please try again later.',
